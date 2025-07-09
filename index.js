@@ -27,16 +27,50 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
-    // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
+    // await client.connect();
+    const db = client.db("bloodSync");
+    const usersCollection = db.collection("users");
+    const bloodRequestsCollection = db.collection("donationRequest");
+
+    app.get("/users", async (req, res) => {
+      const query = {};
+      const cursor = usersCollection.find(query);
+      const users = await cursor.toArray();
+      res.send(users);
+    });
+
+    app.post("/users", async (req, res) => {
+      const user = req.body;
+      const result = await usersCollection.insertOne(user);
+      res.send(result);
+    });
+
+    app.get("/donationRequest", async (req, res) => {
+      const query = {};
+      const cursor = bloodRequestsCollection.find(query);
+      const requests = await cursor.toArray();
+      res.send(requests);
+    });
+
+    app.post("/donationRequest", async (req, res) => {
+      const request = req.body;
+      const result = await bloodRequestsCollection.insertOne(request);
+      res.send(result);
+    });
+
+    app.get("/donationRequest/:email", async (req, res) => {
+      const email = req.params.email;
+      const query = { email: email };
+      const cursor = bloodRequestsCollection.find(query);
+      const requests = await cursor.toArray();
+      res.send(requests);
+    });
+    
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
     );
   } finally {
-    // Ensures that the client will close when you finish/error
-    await client.close();
+    
   }
 }
 run().catch(console.dir);
