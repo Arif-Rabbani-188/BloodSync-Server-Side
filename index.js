@@ -12,9 +12,8 @@ app.get("/", (req, res) => {
   res.send("Hello World!");
 });
 
-const { MongoClient, ServerApiVersion } = require("mongodb");
-const uri =
-  `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.nxpfiol.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.nxpfiol.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
@@ -31,6 +30,7 @@ async function run() {
     const db = client.db("bloodSync");
     const usersCollection = db.collection("users");
     const bloodRequestsCollection = db.collection("donationRequest");
+    const blogsCollection = db.collection("blogs");
 
     app.get("/users", async (req, res) => {
       const query = {};
@@ -39,15 +39,119 @@ async function run() {
       res.send(users);
     });
 
+    // ✅ GET user role by email
+    app.get("/users/role", async (req, res) => {
+      const email = req.query.email;
+      if (!email) {
+        return res.status(400).json({ error: "Email query is required" });
+      }
+
+      const user = await usersCollection.findOne({ email: email });
+
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      res.json({ role: user.role || "user" });
+    });
+
     app.post("/users", async (req, res) => {
       const user = req.body;
       const result = await usersCollection.insertOne(user);
       res.send(result);
     });
 
+    app.patch("/users/:email", async (req, res) => {
+      const email = req.params.email;
+      const updatedUser = req.body;
+      const filter = { email: email };
+      const options = { upsert: true };
+      const updateDoc = {
+        $set: updatedUser,
+      };
+      const result = await usersCollection.updateOne(
+        filter,
+        updateDoc,
+        options
+      );
+      res.send(result);
+    });
+
+    app.get("/donationRequest/:email", async (req, res) => {
+      const email = req.params.email;
+      const query = {
+        requesterEmail: email,
+      };
+      const cursor = bloodRequestsCollection.find(query).sort({ _id: -1 });
+      const requests = await cursor.toArray();
+      res.send(requests);
+    });
+
+    app.get("/donationRequestById/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const request = await bloodRequestsCollection.findOne(query);
+      if (!request) {
+        return res.status(404).send("Request not found");
+      }
+      res.send(request);
+    });
+
+    app.put("/donationRequestById/:id", async (req, res) => {
+      const { id } = req.params;
+      const updatedData = req.body;
+
+      try {
+        const result = await bloodRequestsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: updatedData }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.send({ success: true });
+        } else {
+          res.status(404).send({
+            success: false,
+            message: "Request not found or unchanged",
+          });
+        }
+      } catch (error) {
+        console.error("Update error:", error);
+        res
+          .status(500)
+          .send({ success: false, message: "Internal server error" });
+      }
+    });
+
+    app.patch("/donationRequestById/:id", async (req, res) => {
+      const id = req.params.id;
+      const updatedRequest = req.body;
+      const filter = { _id: new ObjectId(id) };
+      const options = { upsert: true };
+      const updateDoc = {
+        $set: updatedRequest,
+      };
+      const result = await bloodRequestsCollection.updateOne(
+        filter,
+        updateDoc,
+        options
+      );
+      res.send(result);
+    });
+
+    app.delete("/donationRequestById/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await bloodRequestsCollection.deleteOne(query);
+      if (result.deletedCount === 0) {
+        return res.status(404).send("Request not found");
+      }
+      res.send(result);
+    });
+
     app.get("/donationRequest", async (req, res) => {
       const query = {};
-      const cursor = bloodRequestsCollection.find(query);
+      const cursor = bloodRequestsCollection.find(query).sort({ _id: -1 });
       const requests = await cursor.toArray();
       res.send(requests);
     });
@@ -58,19 +162,74 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/donationRequest/:email", async (req, res) => {
-      const email = req.params.email;
-      const query = { email: email };
-      const cursor = bloodRequestsCollection.find(query);
-      const requests = await cursor.toArray();
-      res.send(requests);
+    // 1. CREATE blog (POST)
+    app.post("/blogs", async (req, res) => {
+      const newBlog = req.body;
+      const result = await blogsCollection.insertOne(newBlog);
+      res.send(result);
     });
-    
+    // 2. GET all blogs (optional filter by status)
+    app.get("/blogs", async (req, res) => {
+      const status = req.query.status;
+      const query = status ? { status } : {};
+      const blogs = await blogsCollection.find(query).toArray();
+      res.send(blogs);
+    });
+
+    // 3. GET single blog by ID
+    app.get("/blogs/:id", async (req, res) => {
+      const id = req.params.id;
+      const blog = await blogsCollection.findOne({ _id: new ObjectId(id) });
+      res.send(blog);
+    });
+
+    // 4. UPDATE blog content (PUT)
+    app.put("/blogs/:id", async (req, res) => {
+      const id = req.params.id;
+      const { title, thumbnail, content } = req.body;
+      const update = {
+        $set: { title, thumbnail, content },
+      };
+      const result = await blogsCollection.updateOne(
+        { _id: new ObjectId(id) },
+        update
+      );
+      res.send(result);
+    });
+
+    // 5. CHANGE blog status (PATCH)
+    app.patch("/blogs/:id", async (req, res) => {
+      const { status } = req.body;
+      const blogId = req.params.id;
+
+      try {
+        const result = await blogsCollection.updateOne(
+          { _id: new ObjectId(blogId) },
+          { $set: { status } }
+        );
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "Blog not found" });
+        }
+
+        res.json({ message: "Blog status updated", status });
+      } catch (err) {
+        console.error("Update failed:", err);
+        res.status(500).json({ message: "Failed to update blog" });
+      }
+    });
+
+    // 6. DELETE blog
+    app.delete("/blogs/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await blogsCollection.deleteOne({ _id: new ObjectId(id) });
+      res.send(result);
+    });
+
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
     );
   } finally {
-    
   }
 }
 run().catch(console.dir);
