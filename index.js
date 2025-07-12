@@ -4,6 +4,7 @@ const app = express();
 const port = 3000;
 // Load environment variables from .env file
 require("dotenv").config();
+const stripe = require("stripe")(process.env.PAYMENT_GETWAY_KEY);
 
 app.use(express.json());
 app.use(cors());
@@ -225,6 +226,25 @@ async function run() {
       const id = req.params.id;
       const result = await blogsCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
+    });
+
+    app.post("/create-payment-intent", async (req, res) => {
+      const { amount } = req.body;
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amount * 100, // convert dollars to cents
+          currency: "usd",
+          payment_method_types: ["card"],
+        });
+
+        res.send({
+          clientSecret: paymentIntent.client_secret,
+        });
+      } catch (err) {
+        console.error(err.message);
+        res.status(500).send({ error: "Failed to create payment intent" });
+      }
     });
 
     // POST a new funding
