@@ -31,6 +31,7 @@ async function run() {
     const usersCollection = db.collection("users");
     const bloodRequestsCollection = db.collection("donationRequest");
     const blogsCollection = db.collection("blogs");
+    const fundingsCollection = db.collection("fundings");
 
     app.get("/users", async (req, res) => {
       const query = {};
@@ -224,6 +225,31 @@ async function run() {
       const id = req.params.id;
       const result = await blogsCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
+    });
+
+    // POST a new funding
+    app.post("/fundings", async (req, res) => {
+      const funding = req.body;
+      funding.date = new Date();
+      try {
+        const result = await fundingsCollection.insertOne(funding);
+        res.status(201).json(result);
+      } catch (err) {
+        res.status(500).json({ message: "Failed to add funding" });
+      }
+    });
+
+    // GET all fundings
+    app.get("/fundings", async (req, res) => {
+      try {
+        const fundings = await fundingsCollection
+          .find()
+          .sort({ date: -1 })
+          .toArray();
+        res.json(fundings);
+      } catch (err) {
+        res.status(500).json({ message: "Failed to retrieve fundings" });
+      }
     });
 
     console.log(
