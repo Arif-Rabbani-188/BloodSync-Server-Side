@@ -8,11 +8,15 @@ const admin = require("firebase-admin");
 require("dotenv").config();
 const stripe = require("stripe")(process.env.PAYMENT_GETWAY_KEY);
 
-var serviceAccount = require("path/to/serviceAccountKey.json");
+
+const decoderKey = Buffer.from(process.env.FIREBASE_ADMIN_SDK, 'base64').toString('utf8');
+const serviceAccount = JSON.parse(decoderKey);
 
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
 });
+
+
 app.use(express.json());
 app.use(cors());
 
@@ -44,7 +48,7 @@ async function run() {
     // Middleware to log request headers
 
     const varifyFBToken = async (req, res, next) => {
-      console.log("Headers:", req.headers);
+      console.log("Headers:", req.headers.Authorization);
 
       const authHeader = req.headers.authorization;
       if (!authHeader || !authHeader.startsWith("Bearer ")) {
