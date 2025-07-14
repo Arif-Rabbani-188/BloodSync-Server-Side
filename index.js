@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const app = express();
 const port = 3000;
+
 // Load environment variables from .env file
 require("dotenv").config();
 const stripe = require("stripe")(process.env.PAYMENT_GETWAY_KEY);
@@ -33,6 +34,25 @@ async function run() {
     const bloodRequestsCollection = db.collection("donationRequest");
     const blogsCollection = db.collection("blogs");
     const fundingsCollection = db.collection("fundings");
+
+    // Middleware to log request headers
+
+    const varifyFBToken = async (req, res, next) => {
+      console.log("Headers:", req.headers);
+
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ error: "Unauthorized access" });
+      }
+      const token = authHeader.split(" ")[1];
+      if (!token) {
+        return res.status(401).json({ error: "Unauthorized access" });
+      }
+
+      // vefify the token
+
+      next();
+    }; 
 
     app.get("/users", async (req, res) => {
       const query = {};
