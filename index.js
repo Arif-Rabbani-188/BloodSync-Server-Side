@@ -3,10 +3,16 @@ const cors = require("cors");
 const app = express();
 const port = 3000;
 
+const admin = require("firebase-admin");
 // Load environment variables from .env file
 require("dotenv").config();
 const stripe = require("stripe")(process.env.PAYMENT_GETWAY_KEY);
 
+var serviceAccount = require("path/to/serviceAccountKey.json");
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount),
+});
 app.use(express.json());
 app.use(cors());
 
@@ -52,7 +58,7 @@ async function run() {
       // vefify the token
 
       next();
-    }; 
+    };
 
     app.get("/users", async (req, res) => {
       const query = {};
