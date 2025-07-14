@@ -70,7 +70,7 @@ async function run() {
     };
 
     // varify admin role
-    const verifyAdmin = async (req, res, next) => {
+    const varifyAdmin = async (req, res, next) => {
       const requesterEmail = req.decoded.email;
       const requesterAccount = await usersCollection.findOne({
         email: requesterEmail,
@@ -81,7 +81,7 @@ async function run() {
       next();
     };
 
-    app.get("/users", async (req, res) => {
+    app.get("/users",varifyFBToken, varifyAdmin, async (req, res) => {
       const query = {};
       const cursor = usersCollection.find(query);
       const users = await cursor.toArray();
@@ -110,7 +110,7 @@ async function run() {
       res.send(result);
     });
 
-    app.patch("/users/:email", async (req, res) => {
+    app.patch("/users/:email",varifyFBToken, async (req, res) => {
       const email = req.params.email;
       const updatedUser = req.body;
       const filter = { email: email };
@@ -126,7 +126,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/donationRequest/:email", async (req, res) => {
+    app.get("/donationRequest/:email",varifyFBToken, async (req, res) => {
       const email = req.params.email;
       const query = {
         requesterEmail: email,
@@ -136,7 +136,7 @@ async function run() {
       res.send(requests);
     });
 
-    app.get("/donationRequestById/:id", async (req, res) => {
+    app.get("/donationRequestById/:id",varifyFBToken, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       const request = await bloodRequestsCollection.findOne(query);
@@ -146,7 +146,7 @@ async function run() {
       res.send(request);
     });
 
-    app.put("/donationRequestById/:id", async (req, res) => {
+    app.put("/donationRequestById/:id",varifyFBToken, async (req, res) => {
       const { id } = req.params;
       const updatedData = req.body;
 
@@ -172,7 +172,7 @@ async function run() {
       }
     });
 
-    app.patch("/donationRequestById/:id", async (req, res) => {
+    app.patch("/donationRequestById/:id",varifyFBToken, async (req, res) => {
       const id = req.params.id;
       const updatedRequest = req.body;
       const filter = { _id: new ObjectId(id) };
@@ -188,7 +188,7 @@ async function run() {
       res.send(result);
     });
 
-    app.delete("/donationRequestById/:id", async (req, res) => {
+    app.delete("/donationRequestById/:id",varifyFBToken, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       const result = await bloodRequestsCollection.deleteOne(query);
@@ -275,7 +275,7 @@ async function run() {
       res.send(result);
     });
 
-    app.post("/create-payment-intent", async (req, res) => {
+    app.post("/create-payment-intent", varifyFBToken, async (req, res) => {
       const { amount } = req.body;
 
       try {
@@ -295,7 +295,7 @@ async function run() {
     });
 
     // POST a new funding
-    app.post("/fundings", async (req, res) => {
+    app.post("/fundings",varifyFBToken, async (req, res) => {
       const funding = req.body;
       funding.date = new Date();
       try {
