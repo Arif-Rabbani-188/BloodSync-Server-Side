@@ -48,8 +48,6 @@ async function run() {
     // Middleware to log request headers
 
     const varifyFBToken = async (req, res, next) => {
-      console.log("Headers:", req.headers.Authorization);
-
       const authHeader = req.headers.authorization;
       if (!authHeader || !authHeader.startsWith("Bearer ")) {
         return res.status(401).json({ error: "Unauthorized access" });
@@ -60,7 +58,26 @@ async function run() {
       }
 
       // vefify the token
+      try {
+        const decodedToken = await admin.auth().verifyIdToken(token);
+        req.decoded = decodedToken; // Attach the decoded token to the request object
+      } catch (error) {
+        console.error("Error verifying token:", error);
+        return res.status(401).json({ error: "Unauthorized access" });
+      }
 
+      next();
+    };
+
+    // varify admin role
+    const verifyAdmin = async (req, res, next) => {
+      const requesterEmail = req.decoded.email;
+      const requesterAccount = await usersCollection.findOne({
+        email: requesterEmail,
+      });
+      if (requesterAccount?.role !== "admin") {
+        return res.status(403).json({ error: "Forbidden access" });
+      }
       next();
     };
 
@@ -181,7 +198,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/donationRequest", async (req, res) => {
+    app.get("/donationRequest", varifyFBToken,  async (req, res) => {
       const query = {};
       const cursor = bloodRequestsCollection.find(query).sort({ _id: -1 });
       const requests = await cursor.toArray();
