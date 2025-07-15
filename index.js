@@ -74,17 +74,20 @@ async function run() {
 
     // varify admin role
     const varifyAdmin = async (req, res, next) => {
+      if (!req.decoded || !req.decoded.email) {
+        return res.status(401).json({ error: "Unauthorized access" });
+      }
       const requesterEmail = req.decoded.email;
       const requesterAccount = await usersCollection.findOne({
         email: requesterEmail,
       });
-      if (requesterAccount?.role !== "admin") {
+      if (!requesterAccount || (requesterAccount.role !== "admin" && requesterAccount.role !== "volunteer")) {
         return res.status(403).json({ error: "Forbidden access" });
       }
       next();
     };
 
-    app.get("/users", async (req, res) => {
+    app.get("/users",varifyFBToken, async (req, res) => {
       const query = {};
       const cursor = usersCollection.find(query);
       const users = await cursor.toArray();
@@ -113,7 +116,17 @@ async function run() {
       res.send(result);
     });
 
-    app.patch("/users/:email", varifyFBToken, async (req, res) => {
+    app.get("/users/:email",  async (req, res) => {
+      const email = req.params.email;
+      const query = { email: email };
+      const user = await usersCollection.findOne(query);
+      if (!user) {
+        return res.status(404).send("User not found");
+      }
+      res.send(user);
+    });
+
+    app.patch("/users/:email", async (req, res) => {
       const email = req.params.email;
       const updatedUser = req.body;
       const filter = { email: email };
@@ -445,6 +458,16 @@ async function run() {
         message: "Message saved successfully",
         id: result.insertedId,
       });
+    });
+
+    app.get("/api/messages", async (req, res) => {
+      try {
+        const messages = await messagesCollection.find().toArray();
+        res.status(200).json(messages);
+      } catch (error) {
+        console.error("Error fetching messages:", error);
+        res.status(500).json({ error: "Failed to fetch messages" });
+      }
     });
 
     console.log(
