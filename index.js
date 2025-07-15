@@ -8,14 +8,15 @@ const admin = require("firebase-admin");
 require("dotenv").config();
 const stripe = require("stripe")(process.env.PAYMENT_GETWAY_KEY);
 
-
-const decoderKey = Buffer.from(process.env.FIREBASE_ADMIN_SDK, 'base64').toString('utf8');
+const decoderKey = Buffer.from(
+  process.env.FIREBASE_ADMIN_SDK,
+  "base64"
+).toString("utf8");
 const serviceAccount = JSON.parse(decoderKey);
 
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
 });
-
 
 app.use(express.json());
 app.use(cors());
@@ -25,6 +26,7 @@ app.get("/", (req, res) => {
 });
 
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+const e = require("express");
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.nxpfiol.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
@@ -44,6 +46,7 @@ async function run() {
     const bloodRequestsCollection = db.collection("donationRequest");
     const blogsCollection = db.collection("blogs");
     const fundingsCollection = db.collection("fundings");
+    const messagesCollection = db.collection('messages');
 
     // Middleware to log request headers
 
@@ -81,7 +84,7 @@ async function run() {
       next();
     };
 
-    app.get("/users",varifyFBToken, varifyAdmin, async (req, res) => {
+    app.get("/users", async (req, res) => {
       const query = {};
       const cursor = usersCollection.find(query);
       const users = await cursor.toArray();
@@ -110,7 +113,7 @@ async function run() {
       res.send(result);
     });
 
-    app.patch("/users/:email",varifyFBToken, async (req, res) => {
+    app.patch("/users/:email", varifyFBToken, async (req, res) => {
       const email = req.params.email;
       const updatedUser = req.body;
       const filter = { email: email };
@@ -126,7 +129,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/donationRequest/:email",varifyFBToken, async (req, res) => {
+    app.get("/donationRequest/:email", async (req, res) => {
       const email = req.params.email;
       const query = {
         requesterEmail: email,
@@ -136,7 +139,7 @@ async function run() {
       res.send(requests);
     });
 
-    app.get("/donationRequestById/:id",varifyFBToken, async (req, res) => {
+    app.get("/donationRequestById/:id", async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       const request = await bloodRequestsCollection.findOne(query);
@@ -146,7 +149,7 @@ async function run() {
       res.send(request);
     });
 
-    app.put("/donationRequestById/:id",varifyFBToken, async (req, res) => {
+    app.put("/donationRequestById/:id", async (req, res) => {
       const { id } = req.params;
       const updatedData = req.body;
 
@@ -172,7 +175,7 @@ async function run() {
       }
     });
 
-    app.patch("/donationRequestById/:id",varifyFBToken, async (req, res) => {
+    app.patch("/donationRequestById/:id", async (req, res) => {
       const id = req.params.id;
       const updatedRequest = req.body;
       const filter = { _id: new ObjectId(id) };
@@ -188,7 +191,7 @@ async function run() {
       res.send(result);
     });
 
-    app.delete("/donationRequestById/:id",varifyFBToken, async (req, res) => {
+    app.delete("/donationRequestById/:id", varifyFBToken, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       const result = await bloodRequestsCollection.deleteOne(query);
@@ -198,7 +201,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/donationRequest", varifyFBToken,  async (req, res) => {
+    app.get("/donationRequest", async (req, res) => {
       const query = {};
       const cursor = bloodRequestsCollection.find(query).sort({ _id: -1 });
       const requests = await cursor.toArray();
@@ -275,6 +278,105 @@ async function run() {
       res.send(result);
     });
 
+    // 👍 LIKE / UNLIKE a blog
+    app.patch("/blogs/:id/like", async (req, res) => {
+      const { id } = req.params;
+      const email = req.body.email;
+
+      try {
+        const blog = await blogsCollection.findOne({ _id: new ObjectId(id) });
+
+        if (!blog) {
+          return res.status(404).json({ message: "Blog not found" });
+        }
+
+        const hasLiked = blog.likedBy?.includes(email);
+
+        const updateDoc = hasLiked
+          ? {
+              $inc: { likes: -1 },
+              $pull: { likedBy: email },
+            }
+          : {
+              $inc: { likes: 1 },
+              $addToSet: { likedBy: email },
+            };
+
+        await blogsCollection.updateOne({ _id: new ObjectId(id) }, updateDoc);
+
+        res.json({
+          message: hasLiked ? "Unliked the blog" : "Liked the blog",
+          liked: !hasLiked,
+        });
+      } catch (err) {
+        console.error("Toggle like failed:", err);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+    // comment api
+
+    // 💬 ADD a comment to a blog
+    app.patch("/blogs/:id/comment", async (req, res) => {
+      const { id } = req.params;
+      const comment = req.body;
+
+      if (!comment || !comment.message || !comment.email) {
+        return res.status(400).json({ message: "Invalid comment data." });
+      }
+
+      try {
+        const result = await blogsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $push: { comments: comment } }
+        );
+
+        if (result.modifiedCount === 0) {
+          return res.status(404).json({ message: "Blog not found" });
+        }
+
+        res.json({ message: "Comment added successfully" });
+      } catch (err) {
+        console.error("Comment failed:", err);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+    // ❌ DELETE a comment from a blog (without Firebase verification)
+    app.delete("/blogs/:id/comment", async (req, res) => {
+      const { id } = req.params;
+      const { email, message } = req.body;
+
+      if (!email || !message) {
+        return res.status(400).json({ error: "Missing email or message" });
+      }
+
+      try {
+        const result = await blogsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          {
+            $pull: {
+              comments: {
+                email,
+                message,
+              },
+            },
+          }
+        );
+
+        if (result.modifiedCount === 0) {
+          return res
+            .status(404)
+            .json({ error: "Comment not found or already deleted" });
+        }
+
+        res.json({ message: "Comment deleted successfully" });
+      } catch (err) {
+        console.error("❌ Delete error:", err);
+        res.status(500).json({ error: "Internal Server Error" });
+      }
+    });
+
     app.post("/create-payment-intent", varifyFBToken, async (req, res) => {
       const { amount } = req.body;
 
@@ -295,7 +397,7 @@ async function run() {
     });
 
     // POST a new funding
-    app.post("/fundings",varifyFBToken, async (req, res) => {
+    app.post("/fundings", async (req, res) => {
       const funding = req.body;
       funding.date = new Date();
       try {
@@ -317,6 +419,32 @@ async function run() {
       } catch (err) {
         res.status(500).json({ message: "Failed to retrieve fundings" });
       }
+    });
+
+    // Customer reviews
+
+    app.post("/api/messages", async (req, res) => {
+      const { name, email, phone, message, createdAt } = req.body;
+
+      // Basic validation
+      if (!name || !email || !phone || !message) {
+        return res.status(400).json({ error: "All fields are required." });
+      }
+
+      const newMessage = {
+        name,
+        email,
+        phone,
+        message,
+        createdAt: createdAt ? new Date(createdAt) : new Date(),
+      };
+
+      const result = await messagesCollection.insertOne(newMessage);
+
+      res.status(201).json({
+        message: "Message saved successfully",
+        id: result.insertedId,
+      });
     });
 
     console.log(
